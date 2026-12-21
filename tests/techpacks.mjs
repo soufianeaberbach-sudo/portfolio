@@ -42,11 +42,15 @@ for (const locale of ['en', 'fr', 'es']) {
   await p.goto(base + (locale === 'en' ? '' : '/'+locale) + '/portfolio/#tech-packs');
   const chapter = p.locator('#tech-packs[data-open]');
   await chapter.waitFor();
+  await fontsReady(p);
   for (const doc of manifest) {
     const row = chapter.locator('[data-doc="'+doc.id+'"]');
     const door = row.locator('[data-open-pdf]');
     const button = chapter.locator('[data-pack-target="'+doc.id+'"]');
-    check((await button.innerText()).trim()===doc[locale].category,locale+' category '+doc.id);
+    // The chapter can still be revealing its controls when data-open is set.
+    await button.waitFor({ state: 'visible' });
+    const label = (await button.textContent()).trim();
+    check(label===doc[locale].category,locale+' category '+doc.id+' expected '+doc[locale].category+' got '+JSON.stringify(label));
     check(await row.locator('h3').textContent()===doc[locale].title,locale+' title '+doc.id);
     check((await row.textContent()).includes(doc[locale].description),locale+' description '+doc.id);
     check(await door.getAttribute('href')===doc.pdfUrl,locale+' PDF '+doc.id);
