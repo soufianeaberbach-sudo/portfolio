@@ -260,12 +260,26 @@ try {
 
   group('every garment description is translated');
   const enPortfolio = await html('/portfolio/');
+  // Document covers use the revisioned catalogue, independently of the
+  // photographic garment dictionary. Verify all three translations directly.
+  const packs = require('../src/data/techpacks.json');
+  const coverNames = { en: 'Technical pack cover', fr: 'Couverture du dossier technique', es: 'Portada de la ficha técnica' };
+  const coverAlt = (pack, lang) => `${coverNames[lang]} · ${pack[lang].title} · ${pack.styleCode} / ${pack.revision}`;
+  const documentAlts = new Set(packs.map((pack) => coverAlt(pack, 'en')));
+  check('all fifteen document covers have distinct English labels', documentAlts.size === 15);
+  for (const lang of ['en', ...PREFIXED]) {
+    const portfolio = lang === 'en' ? enPortfolio : await html(`/${lang}/portfolio/`);
+    for (const pack of packs) {
+      const label = coverAlt(pack, lang).replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+      check(`${lang} document cover ${pack.styleCode} matches the current issue`, portfolio.includes(`alt="${label}"`));
+    }
+  }
   const enAlts = [...new Set([...enPortfolio.matchAll(/alt="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&')))];
   for (const locale of PREFIXED) {
     const page = await html(`/${locale}/portfolio/`);
     const left = enAlts.filter((alt) => page.includes(`alt="${alt}"`));
     check(`${locale} Portfolio shows none of the ${enAlts.length} English image descriptions`, left.length === 0, left.slice(0, 3).join(' | '));
-    const untranslated = enAlts.filter((alt) => D.garmentAlt(alt, locale) === alt && !/^(First page|Poster frame|Woman in a red|Man in a cobalt|Chrome mannequin|Tech pack cover|Cover page of AB-)/.test(alt));
+    const untranslated = enAlts.filter((alt) => !documentAlts.has(alt) && D.garmentAlt(alt, locale) === alt && !/^(First page|Poster frame|Woman in a red|Man in a cobalt|Chrome mannequin|Tech pack cover|Cover page of AB-)/.test(alt));
     check(`${locale} garment map covers every photograph`, untranslated.length === 0, untranslated.slice(0, 3).join(' | '));
   }
 
