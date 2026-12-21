@@ -218,7 +218,7 @@ try {
   }
   await open('tech-packs');await shot('tech-packs');
   const docs=page.locator('[data-open-pdf]');
-  check(await docs.count()===5,'five documents');
+  check(await docs.count()===15,'fifteen documents');
   for(const mode of ['button','escape']){
    const opener=docs.nth(2);await opener.scrollIntoViewIfNeeded();
    const scroll=await page.locator('[data-world="tech-packs"]').evaluate(e=>e.scrollTop);

@@ -837,19 +837,19 @@ try {
         carousel: w.querySelectorAll('.pf-folio, .pf-library__pile, [data-dossier]').length,
       };
     });
-    check('five development documents', docs.count === 5, String(docs.count));
+    check('fifteen development documents', docs.count === 15, String(docs.count));
     check('the documents run one below another',
       docs.stacked && new Set(docs.lefts).size === 1, `${docs.lefts.join(',')} stacked ${docs.stacked}`);
-    check('the numbering runs 01 to 05', docs.numbers.join(',') === '01,02,03,04,05', docs.numbers.join(','));
+    check('the numbering runs 01 to 15', docs.numbers.join(',') === '01,02,03,04,05,06,07,08,09,10,11,12,13,14,15', docs.numbers.join(','));
     check('each shows its own first page, large',
-      docs.previews.every((src) => /\/techpacks\/previews\/AB-[WM]-[A-Z]{2}-\d{2}-cover-1200\.webp\?v=[0-9a-f]{12}$/.test(src))
+      docs.previews.every((src) => /\/techpacks\/previews\/AB-[WMK]-[A-Z]{2}-\d{2}B?-R\d{2}\.webp\?v=[0-9a-f]{12}$/.test(src))
       && docs.previewWidths.every((w) => w >= 400),
       `${docs.previews.map((s) => s.split('/').pop()).join(' ')} @ ${docs.previewWidths.join(',')}`);
-    check('each is marked a Development Sample', docs.stamps === 5, String(docs.stamps));
+    check('each is marked a Development Sample', docs.stamps === 15, String(docs.stamps));
     check('each offers its own PDF',
-      docs.opens.every((href) => /^\/techpacks\/AB-[WM]-[A-Z]{2}-\d{2}-[A-Za-z-]+-Tech-Pack\.pdf\?v=[0-9a-f]{12}$/.test(href)), docs.opens.join(' '));
+      docs.opens.every((href) => /^\/techpacks\/AB-[WMK]-[A-Z]{2}-\d{2}B?-R\d{2}\.pdf\?v=[0-9a-f]{12}$/.test(href)), docs.opens.join(' '));
     check('every document preview is itself clickable',
-      docs.previewLinks.every((href) => /^\/techpacks\/AB-[WM]-[A-Z]{2}-\d{2}-[A-Za-z-]+-Tech-Pack\.pdf\?v=[0-9a-f]{12}$/.test(href)), docs.previewLinks.join(' '));
+      docs.previewLinks.every((href) => /^\/techpacks\/AB-[WMK]-[A-Z]{2}-\d{2}B?-R\d{2}\.pdf\?v=[0-9a-f]{12}$/.test(href)), docs.previewLinks.join(' '));
     check('the rejected folio/carousel interface is gone', docs.carousel === 0, String(docs.carousel));
 
     check('no PDF byte is fetched when the chapter opens', pdfRequests.length === 0, pdfRequests.join(','));
@@ -870,7 +870,7 @@ try {
       };
     });
     check('clicking a document opens the internal page reader', reader.open && reader.embeds === 0 && reader.pages === 10, JSON.stringify(reader));
-    check('the reader uses the selected final page images', /AB-W-SH-01.*page-01.*\.png\?v=/.test(reader.firstSource), reader.firstSource);
+    check('the reader uses the selected final page images', /AB-W-OW-01-R02.*page-01\.webp\?v=/.test(reader.firstSource), reader.firstSource);
     check('Open and Download PDF remain optional', reader.optionalPDF);
     check('the reader names the document', reader.title.length > 0, reader.title);
     check('the reader fills the screen and can be closed', reader.covers && reader.closes === 1);

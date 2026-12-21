@@ -1,21 +1,5 @@
 ---
-/* Tech Packs — five documents, one below another, and a reader.
- *
- * No folio table, no book pile, no side index: a technical pack is a document,
- * and the honest presentation of five documents is five documents in a column,
- * each showing its own first page at a size you can actually read.
- *
- * Five owner-authorized Development Samples replace the earlier blank demos.
- * They demonstrate proposed construction and measurement engineering; they do
- * not claim approved factory production or client manufacture.
- *
- * NOTHING IS FETCHED UNTIL IT IS ASKED FOR. The previews are small WebP images
- * of page 01; the PDFs themselves are plain links until the runtime turns a
- * click into a page-image reader, so opening the chapter costs five thumbnails rather
- * than five documents.
- */
-import pagePreviews from '../../data/techpack-page-previews.json';
-import pageImages from '../../data/techpack-pages.json';
+/* Only first-page covers load before the visitor opens a document. */
 import type { TechPack } from '../../data/portfolio';
 import { chapterNumber } from '../../data/portfolio';
 import Arrow from '../Arrow.astro';
@@ -62,6 +46,14 @@ const techPacksTitle = t.chapters['tech-packs'].title;
     </header>
 
     {packs.length > 0 ? (
+      <>
+      <nav class="pf-categories" aria-label={techPacksTitle}>
+        {packs.map((pack) => (
+          <button type="button" data-pack-target={pack.id} aria-controls={`preview-${pack.id}`}>
+            {pack.category}
+          </button>
+        ))}
+      </nav>
       <ol class="pf-docs">
         {packs.map((pack, index) => (
           <li class="pf-doc" data-doc={pack.id} data-style-code={pack.styleCode} data-document-status={pack.status} data-document-revision={pack.revision} data-side={index % 2 === 0 ? 'left' : 'right'}>
@@ -73,15 +65,14 @@ const techPacksTitle = t.chapters['tech-packs'].title;
               rel="noopener"
               data-open-pdf={pack.pdfUrl ? '' : undefined}
               data-doc-title={pack.title}
-              data-page-images={JSON.stringify(pageImages[pack.styleCode as keyof typeof pageImages] ?? [])}
-              data-page-previews={JSON.stringify(pagePreviews[pack.styleCode as keyof typeof pagePreviews] ?? [])}
+              data-page-images={JSON.stringify(pack.pageImages)}
+              data-page-previews={JSON.stringify(pack.pagePreviews)}
               aria-label={fill(k.open,{title:pack.title})}
             >
               {pack.coverImage ? (
                 <img
                   src={pack.coverImage.src}
                   srcset={pack.coverImage.srcset}
-                  sizes="(max-width: 899px) 92vw, 56vw"
                   width={pack.coverImage.width}
                   height={pack.coverImage.height}
                   alt={pack.coverImage.alt}
@@ -99,15 +90,16 @@ const techPacksTitle = t.chapters['tech-packs'].title;
               <p class="pf-doc__line">
                 {pack.category} / {pack.garmentType}{pack.pageCount ? ` / ${fill(k.pages, { n: pack.pageCount })}` : ''}
               </p>
-              {pack.status === 'development-sample' && <p class="label pf-doc__stamp">{pack.styleCode} / {now.developmentSample}</p>}
+              {pack.status === 'development-sample' && <p class="label pf-doc__stamp">{pack.styleCode} / {pack.revision} / {now.developmentSample}</p>}
               {pack.description && <p class="pf-doc__line">{pack.description}</p>}
               {pack.demo && <p class="label pf-doc__stamp">{k.stamp}</p>}
               <p class="label pf-doc__instruction">{k.instruction}</p>
-              <p class="label"><a href={pack.pdfUrl} target="_blank" rel="noopener" data-doc-open-link>{now.openPdf}</a> / <a href={pack.pdfUrl} download data-doc-download>{now.downloadPdf}</a></p>
+              <p class="label"><a href={pack.pdfUrl} target="_blank" rel="noopener" data-doc-open-link>{now.openPdf}</a> / <a href={pack.pdfUrl} download data-doc-download>{now.downloadPdf}</a> · {pack.languageLabel}</p>
             </div>
           </li>
         ))}
       </ol>
+      </>
     ) : (
       <div class="pf-empty">
         <p class="pf-empty__lead">{k.empty}</p>
@@ -134,3 +126,35 @@ const techPacksTitle = t.chapters['tech-packs'].title;
     <div class="pf-reader__mount" data-reader-mount></div>
   </dialog>
 </section>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-pack-target]')) {
+    button.addEventListener('click', () => {
+      const cover = document.getElementById('preview-' + button.dataset.packTarget);
+      cover?.focus({ preventScroll: true });
+      cover?.scrollIntoView({ block: 'center' });
+    });
+  }
+</script>
+
+<style>
+  .pf-categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.15rem;
+    margin: 0 5vw 2rem;
+  }
+  .pf-categories button {
+    cursor: pointer;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: .7rem 0;
+    font: inherit;
+    min-height: 44px;
+  }
+  .pf-categories button:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: .3em;
+  }
+</style>

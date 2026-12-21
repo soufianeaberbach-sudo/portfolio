@@ -73,6 +73,24 @@ for(const [path,update]of Object.entries({...localization.changes,...localizatio
 
 const raw=execFileSync('git',['ls-tree','-r','-z','HEAD'],{maxBuffer:16*1024*1024}).toString();
 const current=new Map(raw.split('\0').filter(Boolean).map(line=>{const [meta,path]=line.split('\t');return[path,meta.split(' ')[2]]}));let checks=0;
+// The independent collection replaces only the listed document outputs
+// and reader sources. Maintain every older receipt and the original photo locks.
+const release = JSON.parse(fs.readFileSync('tests/fixtures/techpack-collection-preservation.json'));
+const allowed = new Set([
+ 'src/data/portfolio.ts', 'src/data/techpacks.json', 'src/components/portfolio/TechPackWorld.astro',
+ 'src/i18n/techpacks.ts', 'src/data/techpack-pages.json', 'src/data/techpack-page-previews.json',
+ 'src/data/techpack-revisions.json',
+]);
+for (const [path, change] of Object.entries(release)) {
+ assert(allowed.has(path) || /^public\/techpacks\/(AB-[^/]+\.pdf|(?:pages|reader|previews)\/[^.]+\.(?:webp|png))$/.test(path), path);
+ assert.equal(current.get(path) ?? null, change.after, 'collection issue mismatch: ' + path);
+ if (change.after === null) assert(!fs.existsSync(path), 'superseded output present: ' + path);
+}
+function releasedBlob(path, prior) {
+ if (!Object.hasOwn(release, path)) return prior;
+ assert.equal(release[path].before, prior, 'prior protected source mismatch: ' + path);
+ return release[path].after ?? undefined;
+}
 for(const [path,baselineOid]of Object.entries(baseline.paths)){
  const priorUpdate=contactLayout.changes[path]??contactForm.changes[path]??contact.changes[path]??business.changes[path]??completion.changes[path]??experience.changes[path]??techpack.changes[path]??studio.changes[path]??recovery.changes[path];
  const update=localization.changes[path]??priorUpdate;
@@ -82,9 +100,9 @@ for(const [path,baselineOid]of Object.entries(baseline.paths)){
   assert(!path.startsWith('public/'),'original photographic files remain immutable');
   assert.equal(update.baselineSHA1,baselineOid,'authorization must identify the original baseline blob');
  }
- const oid=update?.authorizedSHA1??baselineOid;
+ const oid=releasedBlob(path,update?.authorizedSHA1??baselineOid);
  assert.equal(current.get(path),oid,'original Git blob changed: '+path);checks++;
- if(path.startsWith('src/')||path.startsWith('worker/')||['wrangler.jsonc','package.json','package-lock.json'].includes(path)){
+ if(oid && (path.startsWith('src/')||path.startsWith('worker/')||['wrangler.jsonc','package.json','package-lock.json'].includes(path))){
   const bytes=fs.readFileSync(path),actual=createHash('sha1').update(Buffer.from('blob '+bytes.length+'\0')).update(bytes).digest('hex');assert.equal(actual,oid,'protected working source changed: '+path);checks++;
  }
 }
@@ -95,9 +113,9 @@ for(const [path,baselineOid]of Object.entries(baseline.paths)){
 for(const [path,mainOid]of mainBlobs){
  if(!path.startsWith('src/')&&!path.startsWith('public/')&&!path.startsWith('worker/')&&!['astro.config.mjs','wrangler.jsonc','package.json','package-lock.json'].includes(path))continue;
  const update=localization.changes[path]??localization.currentMainChanges[path];
- const oid=update?.authorizedSHA1??mainOid;
+ const oid=releasedBlob(path,update?.authorizedSHA1??mainOid);
  assert.equal(current.get(path),oid,'authoritative latest-main source or asset changed: '+path);checks++;
- if(!path.startsWith('public/')){
+ if(oid && !path.startsWith('public/')){
   const bytes=fs.readFileSync(path),actual=createHash('sha1').update(Buffer.from('blob '+bytes.length+'\0')).update(bytes).digest('hex');
   assert.equal(actual,oid,'authoritative latest-main working source changed: '+path);checks++;
  }
