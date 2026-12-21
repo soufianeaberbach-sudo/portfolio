@@ -1,6 +1,6 @@
 import {separable} from './final-photography';
-import pageImages from './techpack-pages.json';
-import documentRevisions from './techpack-revisions.json';
+import catalog from './techpacks.json';
+import { translateTechPack } from '../i18n/techpacks';
 /* Portfolio V6 — the whole taxonomy, in one typed place.
  *
  * TWO KINDS OF CONTENT, AND THE LINE BETWEEN THEM
@@ -46,8 +46,8 @@ import documentRevisions from './techpack-revisions.json';
  * ---------------------------
  * No verified menswear project photography and no sketch, pattern or
  * simulation still for any garment. Menswear uses explicitly labelled
- * reference-preview imagery, and the five tech-pack PDFs remain unmistakably
- * stamped interface demos rather than client work.
+ * reference-preview imagery, and the tech packs describe independent
+ * development specifications with no claim of client production.
  */
 
 import { editorial } from './portfolio-editorial';
@@ -258,7 +258,10 @@ export interface TechPack {
   description?: string;
   status?: 'development-sample';
   category: string;
-  gender: Gender;
+  gender: Gender | 'kidswear';
+  languageLabel?: string;
+  pageImages: string[];
+  pagePreviews: string[];
   pdfUrl?: string;
   coverImage?: ImageAsset;
   pageCount?: number;
@@ -565,41 +568,29 @@ export const menswear: GarmentWorld = {
 
 export const garmentWorlds: GarmentWorld[] = [womenswear, menswear];
 
-/* Owner-authorized portfolio development samples. These are fully populated
- * technical demonstrations, not approved factory or client production records.
- * The existing document IDs and reader routes remain stable. */
-const developmentPack = (
-  id: string, styleCode: string, title: string, garmentType: string,
-  gender: Gender, filename: string, description: string,
-): TechPack => ({
-  id, styleCode, title, garmentType, gender, description,
-  category: gender === 'womenswear' ? 'Womenswear' : 'Menswear',
-  status: 'development-sample',
-  pdfUrl: `/techpacks/${filename}.pdf?v=${documentRevisions[styleCode as keyof typeof documentRevisions].pdf}`,
-  revision: documentRevisions[styleCode as keyof typeof documentRevisions].revision,
-  coverImage: {
-    src: `/techpacks/previews/${styleCode}-cover-1200.webp?v=${documentRevisions[styleCode as keyof typeof documentRevisions].previews['1200']}`,
-    srcset: `/techpacks/previews/${styleCode}-cover-600.webp?v=${documentRevisions[styleCode as keyof typeof documentRevisions].previews['600']} 600w, /techpacks/previews/${styleCode}-cover-1200.webp?v=${documentRevisions[styleCode as keyof typeof documentRevisions].previews['1200']} 1200w`,
-    width: 1200, height: 848,
-    alt: `Cover page of ${styleCode}, ${title}: ${gender} Development Sample tech pack with fabric swatches and front/back technical flats.`,
-    front: 1,
-  },
-  pageCount: pageImages[styleCode as keyof typeof pageImages].length,
-  scope: ['Technical flats', 'Materials and trims', 'Construction callouts', 'Colorways', 'Labels and packaging', 'Measurements and POM diagrams'],
+/* One release entry supplies every locale, both reader resolutions and the PDF.
+ * Keep the original document IDs when superseding a style. */
+const asset = (path: string, digest: string) => `/techpacks/${path}?v=${digest.slice(0, 12)}`;
+export const techPacks: TechPack[] = catalog.map((entry) => {
+  const { id, styleCode, revision, pages } = entry;
+  const stem = `${styleCode}-${revision}`;
+  const page = (index: number) => `${stem}/page-${String(index + 1).padStart(2, '0')}.webp`;
+  const pageImages = pages.map(({ image }, i) => asset('pages/' + page(i), image));
+  const pagePreviews = pages.map(({ preview }, i) => asset('reader/' + page(i), preview));
+  return translateTechPack({
+    id, styleCode, revision, ...entry.en,
+    gender: styleCode.startsWith('AB-K-') ? 'kidswear' : styleCode.startsWith('AB-M-') ? 'menswear' : 'womenswear',
+    garmentType: 'Independent development',
+    status: 'development-sample',
+    pdfUrl: asset(stem + '.pdf', entry.pdf),
+    coverImage: {
+      src: asset(`previews/${stem}.webp`, entry.cover),
+      width: 900, height: 637, front: 1, alt: entry.en.title,
+    },
+    pageCount: pages.length, pageImages, pagePreviews,
+    scope: pages.map(({ title }) => title),
+  }, 'en');
 });
-
-export const techPacks: TechPack[] = [
-  developmentPack('tp-01', 'AB-W-SH-01', 'Cropped Two-Pocket Shirt', 'Cropped shirt', 'womenswear',
-    'AB-W-SH-01-Cropped-Two-Pocket-Shirt-Tech-Pack', 'Five-button cropped shirt with chest patch pockets and long button-cuff sleeves.'),
-  developmentPack('tp-02', 'AB-W-LG-02', 'High-Rise Stripe Legging', 'Stripe legging', 'womenswear',
-    'AB-W-LG-02-High-Rise-Stripe-Legging-Tech-Pack', 'High-rise stretch legging with a contoured waistband and three contrast side stripes.'),
-  developmentPack('tp-03', 'AB-W-DR-03', 'Gathered Bust Slip Maxi Dress', 'Slip maxi dress', 'womenswear',
-    'AB-W-DR-03-Gathered-Bust-Slip-Maxi-Dress-Tech-Pack', 'Bias-cut slip maxi dress with gathered bust panels, adjustable straps and a low V back.'),
-  developmentPack('tp-04', 'AB-M-TR-04', 'Flat-Front Tapered Trouser', 'Tapered trouser', 'menswear',
-    'AB-M-TR-04-Flat-Front-Tapered-Trouser-Tech-Pack', 'Flat-front woven trouser with a zip fly, slant pockets and back single-welt pockets.'),
-  developmentPack('tp-05', 'AB-M-HD-05', 'Clean-Front Pullover Hoodie', 'Pullover hoodie', 'menswear',
-    'AB-M-HD-05-Clean-Front-Pullover-Hoodie-Tech-Pack', 'Relaxed dropped-shoulder hoodie with a self-lined hood, clean front and rib cuffs and hem.'),
-];
 
 /* The five supplied recordings. Posters are YouTube's own static thumbnails;
  * the privacy-enhanced player is still created only after an intentional

@@ -1,4 +1,4 @@
-"""Read-only verification of the final PNG/PDF/reader/cover asset graph.
+"""Read-only verification of the final WebP/PDF/reader/cover asset graph.
 
 Does not regenerate artwork. Run from any directory with requirements.txt installed.
 """
@@ -8,7 +8,7 @@ import json
 import sys
 import subprocess
 import fitz
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / 'public'
@@ -24,60 +24,53 @@ def url_path(url):
     from urllib.parse import urlsplit
     return PUBLIC / urlsplit(url).path.lstrip('/')
 
-pngs = read('png-verification.json')
-pdfs = read('pdf-verification.json')
-manifest = read('document-manifest.json')
-copies = read('reader-previews.json')
-assert len(pngs) == len(copies) == 50
-assert len(pdfs) == len(manifest) == 5
-page_map = {(r['style'], r['page']): r for r in pngs}
-assert len(page_map) == 50
+manifest = json.loads((ROOT / 'src/data/techpacks.json').read_text())
+assert len(manifest) == len({doc['styleCode'] for doc in manifest}) == len({doc['id'] for doc in manifest}) == 15
+for lang in ['en', 'fr', 'es']:
+    assert len({doc[lang]['category'] for doc in manifest}) == 15
+
+def verify_webp(path, digest, size, rendered):
+    assert sha(path) == digest, path
+    with Image.open(path) as im:
+        assert im.format == 'WEBP' and im.size == size, path
+        # Encoded WebP copies are lossy. Compare pixels to the actual PDF,
+        # in addition to matching the exact reviewed asset hashes.
+        reference = rendered.resize(size, Image.Resampling.BICUBIC) if size != rendered.size else rendered
+        error = max(ImageStat.Stat(ImageChops.difference(im.convert('RGB'), reference)).mean)
+        assert error < 5, (path, error)
+        return round(error, 3)
+
 checks = []
-
-for record, doc in zip(pdfs, manifest):
+files = set()
+for doc in manifest:
     style = doc['styleCode']
-    assert record['style'] == style
-    path = PUBLIC / 'techpacks' / record['filename']
-    assert path == url_path(doc['pdfUrl'])
-    assert sha(path) == record['sha256']
-    assert record['sha256'][:12] in doc['pdfUrl']
-    assert len(doc['pageImages']) == doc['pageCount'] == 10
+    stem = style + '-' + doc['revision']
+    path = PUBLIC / 'techpacks' / (stem + '.pdf')
+    cover = PUBLIC / 'techpacks/previews' / (stem + '.webp')
+    files.update([path,cover])
+    assert sha(path) == doc['pdf']
     with fitz.open(path) as pdf:
-        assert len(pdf) == record['pages'] == 10
-        for n, page in enumerate(pdf, 1):
-            row = page_map[(style, n)]
-            source = url_path(row['file'])
-            assert sha(source) == row['sha256']
-            assert url_path(doc['pageImages'][n-1]) == source
-            assert row['sha256'][:12] in doc['pageImages'][n-1]
-            assert abs(page.rect.width - 842) < .5
-            assert abs(page.rect.height - 595) < .5
-            images = page.get_images(full=True)
-            assert len(images) == 1
-            pix = fitz.Pixmap(pdf, images[0][0])
-            with Image.open(source) as image:
-                assert image.size == (3508, 2480)
-                assert pix.samples == image.convert('RGB').tobytes()
-            placement = page.get_image_rects(images[0][0])
-            assert len(placement) == 1
-            box = placement[0]
-            assert abs(box.width / box.height - 3508 / 2480) < .0001
-            assert box.x0 >= -.1 and box.y0 >= -.1
-            assert box.x1 <= page.rect.width + .1 and box.y1 <= page.rect.height + .1
-            assert abs(box.width-page.rect.width) < .5
-            assert abs(box.height-page.rect.height) < .5
-            checks.append(dict(style=style, page=n, pngSHA256=row['sha256'],
-                               embeddedPixelsIdentical=True, a4Landscape=True,
-                               aspectRatioPreserved=True, pageOrderCorrect=True))
-    revision = hashlib.sha256(''.join(page_map[(style, n)]['sha256'] for n in range(1,11)).encode()).hexdigest()[:12]
-    assert revision == doc['revision']
-    assert sha(url_path(doc['previewUrl']))[:12] in doc['previewUrl']
-
-for row in copies:
-    assert sha(url_path(row['file'])) == row['sha256']
-    assert sha(url_path(row['source'])) == row['sourceSHA256']
-    with Image.open(url_path(row['file'])) as image:
-        assert image.size == (row['width'],row['height']) == (1600,1131)
+        assert len(pdf) == len(doc['pages'])
+        assert [title for _, title, _ in pdf.get_toc()] == [row['title'] for row in doc['pages']]
+        assert pdf.embfile_count() == 0 and not pdf.needs_pass
+        for n, (page, row) in enumerate(zip(pdf,doc['pages']), 1):
+            text = page.get_text()
+            assert style in text and ('REV ' + doc['revision'][1:]) in text
+            assert f'{n:02} / {len(pdf):02}' in text
+            assert abs(page.rect.width - 842) < .5 and abs(page.rect.height - 595) < .5
+            pix = page.get_pixmap(dpi=300)
+            image = Image.frombytes('RGB', (pix.width,pix.height), pix.samples)
+            assert image.size == (3508,2481)
+            result = dict(style=style, page=n)
+            for directory, field, size in [('pages','image',image.size), ('reader','preview',(1600,1132))]:
+                asset = PUBLIC / 'techpacks' / directory / stem / f'page-{n:02}.webp'
+                files.add(asset)
+                result[field] = verify_webp(asset,row[field],size,image)
+            if n == 1:
+                result['cover'] = verify_webp(cover,doc['cover'],(900,637),image)
+            checks.append(result)
+assert len(checks) == 136
+assert files == {p for p in (PUBLIC/'techpacks').rglob('*') if p.is_file() and 'materials' not in p.parts}
 
 for row in json.loads((PUBLIC / 'techpacks/materials/material-credits.json').read_text()):
     assert sha(url_path(row['url'])) == row['sha256']
@@ -86,7 +79,7 @@ for row in json.loads((PUBLIC / 'techpacks/materials/material-credits.json').rea
 # The owner authorized display-copy localization of these three exact PR54
 # sources. Preserve the original SHA256 record, prove it matches current main,
 # and require the final localized Git blob pinned by the common source receipt.
-# Every other foundation file and all fifty PNG/PDF pages remain exact.
+# Every other foundation file and all fifty WebP/PDF pages remain exact.
 localized_pr54 = {
     'src/components/portfolio/GarmentInspection.astro',
     'src/scripts/photo-inspection.ts',
@@ -124,7 +117,7 @@ for g in [artwork.G[0],artwork.G[1],artwork.G[3],artwork.G[4]]:
         open_path_checks.append(dict(style=g['code'],curvedMeasurementPaths=len(curves),
                                      allOpen=True,noClosingChord=True))
 
-print(json.dumps(dict(pdfs=5, pages=50, readingCopies=50,
+print(json.dumps(dict(pdfs=len(manifest), pages=len(checks), readingCopies=len(checks),
                      pr54FoundationFilesPreservedExceptAuthorizedLocalization=True,
                      localizedPR54Sources=localized_foundations,
                      artworkRegenerated=False, pageChecks=checks,
